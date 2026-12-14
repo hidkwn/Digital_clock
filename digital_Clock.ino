@@ -12,19 +12,16 @@
 #include <Adafruit_ILI9341.h>
 #include <U8g2_for_Adafruit_GFX.h>
 
-#include "secrets.h"
-#include "web_ui.h"
+// ================= 사용자 설정 =================
+const char* ssid = "";
+const char* password = "";
+String apiKey = "";   // OpenWeatherMap API 키
+String newsApiKey = ""; // NewsAPI.org API 키
+String city = "Seoul";
 
-// ================= 사용자 설정 (secrets.h 연동) =================
-const char* ssid     = WIFI_SSID;
-const char* password = WIFI_PASSWORD;
-String apiKey        = WEATHER_API;
-String newsApiKey    = NEWS_API;
-String city          = "Seoul";
-
-long timezone        = 32400; // KST (UTC +9)
-byte daysavetime     = 0;
-// ================================================================
+long timezone = 32400; // KST (UTC +9)
+byte daysavetime = 0;
+// ===============================================
 
 // --- 핀 설정 ---
 #define TFT_CS     15  // D8
@@ -109,6 +106,22 @@ int lastHumTen = -9999;
 const char* WEEKDAYS_KO[7] = {
   "일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"
 };
+
+// HTML 특수문자 이스케이프 헬퍼
+String escapeHtml(const String& s) {
+  String out;
+  out.reserve(s.length());
+  for (unsigned int i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '&') out += F("&amp;");
+    else if (c == '<') out += F("&lt;");
+    else if (c == '>') out += F("&gt;");
+    else if (c == '"') out += F("&quot;");
+    else if (c == '\'') out += F("&#39;");
+    else out += c;
+  }
+  return out;
+}
 
 // UTF-8 문자열을 시작 인덱스부터 지정된 글자 수만큼 추출 (한글 바이트 짤림 방지)
 String sliceUtf8(const String& str, int startChar, int maxChars, bool addEllipsis = false) {
@@ -367,7 +380,7 @@ void drawNewsScreen() {
 
   if (newsApiKey.length() < 10) {
     u8g2.setForegroundColor(ILI9341_YELLOW);
-    u8g2.drawUTF8(42, 120, "secrets.h에 NewsAPI 키를");
+    u8g2.drawUTF8(42, 120, "코드에 NewsAPI 키를");
     u8g2.drawUTF8(58, 145, "입력해 주세요.");
   } else if (!newsLoaded || newsCount == 0) {
     u8g2.setForegroundColor(ILI9341_SILVER);
@@ -499,56 +512,156 @@ void updateNews() {
   }
 }
 
-// ================= 웹 서버 및 JSON API 핸들러 =================
+// ================= 웹 서버 핸들러 =================
 void handleRoot() {
-  server.send_P(200, "text/html", INDEX_HTML);
-}
+  String page = server.hasArg("page") ? server.arg("page")
+              : (tftMode == MODE_TODO ? "todo" : (tftMode == MODE_NEWS ? "news" : "alarm"));
 
-void handleApiState() {
-  JsonDocument doc;
-  doc["tftMode"] = (int)tftMode;
+  String html;
+  html.reserve(2800);
+  html += F("<!DOCTYPE html><html lang='ko'><head><meta charset='UTF-8'>");
+  html += F("<meta name='viewport' content='width=device-width, initial-scale=1.0'>");
+  html += F("<style>");
+  html += F("body{text-align:center;font-family:sans-serif;margin:20px 15px;background:#f4f4f9;}");
+  html += F(".box{background:#fff;padding:20px;border-radius:12px;max-width:360px;margin:auto;box-shadow:0 4px 12px rgba(0,0,0,0.1);}");
+  html += F("h1{color:#333;font-size:21px;margin:0 0 12px;}");
+  html += F("h2{color:#555;font-size:16px;margin-top:18px;border-bottom:1px solid #eee;padding-bottom:8px;text-align:left;}");
+  html += F(".lcd-label{font-size:12px;color:#666;text-align:left;margin-bottom:5px;font-weight:bold;}");
+  html += F(".lcd-nav{display:flex;gap:6px;margin-bottom:14px;}");
+  html += F(".lcd-btn{flex:1;padding:10px 4px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;background:#ede9fe;color:#5b21b6;}");
+  html += F(".lcd-btn.active{background:#6f42c1;color:#fff;}");
+  html += F(".nav{display:flex;gap:6px;margin-bottom:14px;}");
+  html += F(".nav-btn{flex:1;padding:10px 4px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;background:#e9ecef;color:#495057;}");
+  html += F(".nav-btn.active{background:#198754;color:#fff;}");
+  html += F("input[type='time']{font-size:20px;padding:8px;margin:8px 0;border:1px solid #ccc;border-radius:6px;width:100%;box-sizing:border-box;}");
+  html += F("input[type='text']{flex:1;font-size:15px;padding:9px 10px;border:1px solid #ccc;border-radius:6px;}");
+  html += F(".btn{font-size:15px;padding:10px;border:none;border-radius:6px;cursor:pointer;color:white;width:100%;margin-top:8px;display:block;box-sizing:border-box;text-decoration:none;}");
+  html += F(".btn-add{background:#007BFF;} .btn-stop{background:#DC3545;font-weight:bold;font-size:16px;padding:11px;margin-bottom:10px;}");
+  html += F(".btn-news{background:#0d6efd;font-weight:bold;}");
+  html += F(".btn-todo-add{background:#198754;width:auto;margin-top:0;padding:9px 14px;}");
+  html += F(".list{list-style:none;padding:0;margin:10px 0;}");
+  html += F(".item{display:flex;justify-content:space-between;align-items:center;background:#f8f9fa;padding:10px 12px;margin-bottom:8px;border-radius:8px;font-size:15px;text-align:left;}");
+  html += F(".alarm-item{font-size:18px;font-weight:bold;}");
+  html += F(".todo-left{display:flex;align-items:center;gap:8px;word-break:break-word;flex:1;margin-right:8px;}");
+  html += F(".todo-done{text-decoration:line-through;color:#888;}");
+  html += F(".todo-form{display:flex;gap:8px;margin-top:10px;}");
+  html += F(".btn-del{background:#6c757d;color:white;border-radius:4px;padding:5px 10px;font-size:13px;text-decoration:none;border:none;cursor:pointer;}");
+  html += F("</style></head><body><div class='box'>");
 
-  JsonArray alarmArr = doc["alarms"].to<JsonArray>();
-  for (int i = 0; i < alarmCount; i++) {
-    char buf[6];
-    snprintf(buf, sizeof(buf), "%02d:%02d", alarms[i].hour, alarms[i].minute);
-    alarmArr.add(String(buf));
+  html += F("<h1>스마트 탁상시계</h1>");
+
+  html += F("<div class='lcd-label'>시계 액정 화면 선택</div>");
+  html += F("<div class='lcd-nav'>");
+  html += F("<a href='/tft?mode=clock' class='lcd-btn ");
+  if (tftMode == MODE_CLOCK) html += F("active");
+  html += F("'>시계 화면</a>");
+
+  html += F("<a href='/tft?mode=todo' class='lcd-btn ");
+  if (tftMode == MODE_TODO) html += F("active");
+  html += F("'>할일 목록</a>");
+
+  html += F("<a href='/tft?mode=news' class='lcd-btn ");
+  if (tftMode == MODE_NEWS) html += F("active");
+  html += F("'>뉴스 보기</a>");
+  html += F("</div>");
+
+  html += F("<div class='nav'>");
+  html += F("<a href='/?page=alarm' class='nav-btn ");
+  if (page == "alarm") html += F("active");
+  html += F("'>알람</a>");
+
+  html += F("<a href='/?page=todo' class='nav-btn ");
+  if (page == "todo") html += F("active");
+  html += "'>할일 (" + String(todoCount) + ")</a>";
+
+  html += F("<a href='/?page=news' class='nav-btn ");
+  if (page == "news") html += F("active");
+  html += F("'>뉴스</a>");
+  html += F("</div>");
+
+  if (page == "todo") {
+    html += "<h2 style='margin-top:4px;'>할일 목록 (" + String(todoCount) + " / " + String(MAX_TODOS) + ")</h2>";
+    html += F("<form action='/todo/add' method='GET' class='todo-form'>");
+    html += F("<input type='text' name='text' maxlength='60' placeholder='새 할일 입력...' required autofocus>");
+    html += F("<button type='submit' class='btn btn-todo-add'>추가</button></form>");
+
+    html += F("<ul class='list'>");
+    if (todoCount == 0) {
+      html += F("<li style='color:#888;font-size:14px;padding:16px 0;text-align:center;'>등록된 할일이 없습니다.</li>");
+    } else {
+      for (int i = 0; i < todoCount; i++) {
+        html += F("<li class='item'><label class='todo-left'>");
+        html += F("<input type='checkbox' ");
+        if (todos[i].done) html += F("checked ");
+        html += "onchange=\"location.href='/todo/toggle?idx=" + String(i) + "'\">";
+        html += F("<span class='");
+        if (todos[i].done) html += F("todo-done");
+        html += "'>" + escapeHtml(todos[i].text) + "</span></label>";
+        html += "<a href='/todo/delete?idx=" + String(i) + "' class='btn-del'>삭제</a></li>";
+      }
+    }
+    html += F("</ul>");
+  } else if (page == "news") {
+    html += F("<h2 style='margin-top:4px;'>실시간 주요 뉴스</h2>");
+    html += F("<a href='/news/refresh' class='btn btn-news'>뉴스 지금 새로고침</a>");
+    html += F("<ul class='list'>");
+    if (newsCount == 0) {
+      html += F("<li style='color:#888;font-size:14px;padding:16px 0;text-align:center;'>표시할 뉴스가 없습니다.</li>");
+    } else {
+      for (int i = 0; i < newsCount; i++) {
+        html += "<li class='item'><b>" + String(i + 1) + ".</b>&nbsp;" + escapeHtml(newsTitles[i]) + "</li>";
+      }
+    }
+    html += F("</ul>");
+  } else {
+    html += F("<form action='/stop'><button type='submit' class='btn btn-stop'>알람 끄기 (소리 멈춤)</button></form>");
+    html += F("<h2>새 알람 추가</h2><form action='/add'><input type='time' name='time' required><br>");
+    html += F("<button type='submit' class='btn btn-add'>+ 알람 목록에 추가</button></form>");
+
+    html += "<h2>저장된 알람 목록 (" + String(alarmCount) + " / " + String(MAX_ALARMS) + ")</h2><ul class='list'>";
+    if (alarmCount == 0) {
+      html += F("<li style='color:#888; font-size:14px; padding:12px 0; text-align:center;'>저장된 알람이 없습니다.</li>");
+    } else {
+      for (int i = 0; i < alarmCount; i++) {
+        char buf[6];
+        sprintf(buf, "%02d:%02d", alarms[i].hour, alarms[i].minute);
+        html += F("<li class='item alarm-item'><span>");
+        html += String(buf);
+        html += "</span><a href='/delete?idx=" + String(i) + "' class='btn-del'>삭제</a></li>";
+      }
+    }
+    html += F("</ul>");
   }
 
-  JsonArray todoArr = doc["todos"].to<JsonArray>();
-  for (int i = 0; i < todoCount; i++) {
-    JsonObject obj = todoArr.add<JsonObject>();
-    obj["text"] = todos[i].text;
-    obj["done"] = todos[i].done;
-  }
-
-  JsonArray newsArr = doc["news"].to<JsonArray>();
-  for (int i = 0; i < newsCount; i++) {
-    newsArr.add(newsTitles[i]);
-  }
-
-  String json;
-  serializeJson(doc, json);
-  server.send(200, "application/json", json);
+  html += F("</div></body></html>");
+  server.send(200, "text/html", html);
 }
 
 void handleTftMode() {
   String m = server.arg("mode");
+  String targetPage = "alarm";
+
   if (m == "todo") {
     setTftMode(MODE_TODO);
+    targetPage = "todo";
   } else if (m == "news") {
     if (!newsLoaded) updateNews();
     setTftMode(MODE_NEWS);
+    targetPage = "news";
   } else {
     setTftMode(MODE_CLOCK);
+    targetPage = "alarm";
   }
-  server.send(200, "application/json", "{\"ok\":true}");
+
+  server.sendHeader("Location", "/?page=" + targetPage, true);
+  server.send(302, "text/plain", "");
 }
 
 void handleNewsRefresh() {
   updateNews();
   setTftMode(MODE_NEWS);
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.sendHeader("Location", "/?page=news", true);
+  server.send(302, "text/plain", "");
 }
 
 void handleAddAlarm() {
@@ -560,7 +673,8 @@ void handleAddAlarm() {
     saveAlarms();
     lastAlarmBadge = "";
   }
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.sendHeader("Location", "/?page=alarm", true);
+  server.send(302, "text/plain", "");
 }
 
 void handleDeleteAlarm() {
@@ -575,14 +689,16 @@ void handleDeleteAlarm() {
       lastAlarmBadge = "";
     }
   }
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.sendHeader("Location", "/?page=alarm", true);
+  server.send(302, "text/plain", "");
 }
 
 void handleStopAlarm() {
   alarmStopped = true;
   noTone(BUZZER_PIN);
   lastAlarmBadge = "";
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.sendHeader("Location", "/?page=alarm", true);
+  server.send(302, "text/plain", "");
 }
 
 void handleAddTodo() {
@@ -597,7 +713,8 @@ void handleAddTodo() {
       if (tftMode == MODE_TODO) tftScreenDirty = true;
     }
   }
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.sendHeader("Location", "/?page=todo", true);
+  server.send(302, "text/plain", "");
 }
 
 void handleToggleTodo() {
@@ -609,7 +726,8 @@ void handleToggleTodo() {
       if (tftMode == MODE_TODO) tftScreenDirty = true;
     }
   }
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.sendHeader("Location", "/?page=todo", true);
+  server.send(302, "text/plain", "");
 }
 
 void handleDeleteTodo() {
@@ -624,7 +742,8 @@ void handleDeleteTodo() {
       if (tftMode == MODE_TODO) tftScreenDirty = true;
     }
   }
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.sendHeader("Location", "/?page=todo", true);
+  server.send(302, "text/plain", "");
 }
 
 // ================= 초기 설정 =================
@@ -708,7 +827,6 @@ void setup() {
   }
 
   server.on("/", handleRoot);
-  server.on("/api/state", handleApiState);
   server.on("/tft", handleTftMode);
   server.on("/news/refresh", handleNewsRefresh);
   server.on("/add", handleAddAlarm);
@@ -827,6 +945,7 @@ void loop() {
       tft.fillRect(14, 76, 120, 26, ILI9341_BLACK);
       u8g2.setFont(u8g2_font_unifont_t_korean1);
       u8g2.setFontMode(1);
+      // 일요일은 빨간색, 토요일은 하늘색, 평일은 은색으로 표시
       uint16_t wdayColor = ILI9341_SILVER;
       if (lastWday == 0) wdayColor = ILI9341_RED;
       else if (lastWday == 6) wdayColor = ILI9341_CYAN;
