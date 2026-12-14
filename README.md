@@ -39,6 +39,9 @@ ESP8266과 2.8인치 ILI9341 TFT LCD를 활용한 IoT 스마트 탁상시계 프
 | **부저 (Buzzer)** | `+` (I/O) | `D6` | `GPIO 12` | 알람 알림음 출력 |
 
 ---
+<img width="847" height="737" alt="image" src="https://github.com/user-attachments/assets/25801868-9e73-47a0-9ba3-a52f7e5d6c91" />
+
+<img width="823" height="753" alt="image" src="https://github.com/user-attachments/assets/384bd90c-4873-4bb8-9dec-f8720c3309dc" />
 
 ## 📚 사용 라이브러리
 
