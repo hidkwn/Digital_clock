@@ -1,5 +1,7 @@
 # ⏰ ESP8266 스마트 탁상시계 (Smart Desk Clock)
 
+유튜브 링크: https://www.youtube.com/watch?v=WJfXIhzkufs
+
 ESP8266과 2.8인치 ILI9341 TFT LCD를 활용한 IoT 스마트 탁상시계 프로젝트입니다.  
 실시간 시계·요일·날씨·실내 온습도 표시뿐만 아니라, 동일 네트워크 내 웹 브라우저에서 **알람 관리, 할일 목록(To-Do), 실시간 뉴스 헤드라인**을 비동기(JSON API)로 제어하고 시계 액정 화면을 3가지 모드로 전환할 수 있습니다.
 
